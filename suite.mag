@@ -2646,6 +2646,7 @@ intrinsic P1InK3Lattice(lattice::Any,polarization::Any,degree::RngIntElt) -> Any
 
   // projection map (scaled by d)
   // d*id - lattice*polarization
+  // the row space of proj is the orthogonal of the polarization inside of lattice
   proj:=Matrix([ d*e - inner(e,lattice,polarization)*polarization[1] : e in Rows(id) ]);
   basis:=Matrix(Basis(RowSpace(proj)));
   prim:=-basis*lattice*Transpose(basis);
@@ -2660,7 +2661,10 @@ intrinsic P1InK3Lattice(lattice::Any,polarization::Any,degree::RngIntElt) -> Any
   all_curves:=[**];
   for i in [1..degree] do
     // norm of the projection of a rational curve of degree i is kappa[i]
-    kappa:=(d*(2*d+i^2)/gcd); 
+    // kappa is the self intersection of the projection of P1 of degree i in the primitive lattice
+    // note: we scale things accordingly by d and gcd, so that we can work with L, as it also got scaled
+    kappa:=(d*(2*d+i^2)/gcd);
+    // compute all vectors of self intersection kappa
     if IsIntegral(kappa) then
       kappa:= Integers()!kappa;
       sv:=ShortVectors(L,kappa,kappa);
@@ -2668,8 +2672,14 @@ intrinsic P1InK3Lattice(lattice::Any,polarization::Any,degree::RngIntElt) -> Any
       sv:=[];
     end if;
     // add or subtract polarization
+    // we now pull back the short vector to the Picard lattice
+    // with the knowledge that its intersection with polarization is d*i (but we scaled our basis by 1/d)
+    // note that ShortVectors returns vectors up to sign
+    // Emre from the future says: why not  [ Matrix(-s[1])*basis + i*polarization : s in sv]
+    // Edgar from the present: sv := &cat [ [elt[1], -elt[1]] : elt in sv];
     candidates:=[ Matrix(s[1])*basis + i*polarization: s in sv] cat [ Matrix(s[1])*basis - i*polarization : s in sv];
     // check the ones that would be integral even after dividing by d
+    // Emre from the future says: we should divide by d here
     divisible:=[ Vector(l) : l in candidates | GCD(Eltseq(l)) mod d eq 0 ];
     // now fix the signs of non-effective classes
     finalists:=[];
@@ -2682,10 +2692,18 @@ intrinsic P1InK3Lattice(lattice::Any,polarization::Any,degree::RngIntElt) -> Any
     end for;
     // in case of duplicates, we trim them
     trim:=Seqset(finalists);
-    // now divide 
+    // now divide, so that they are expressed in basis for Picard lattice and not in (1/d)*Picard
+    // as before they were in basis for (1/d)*Picard
     curves:=[ Vector([Integers()!(e/d) : e in Eltseq(l) ])  : l in trim];
     Append(~all_curves,curves);
   end for;
+
+  // the code so far doesn't distinguish between irreducible vs reducible curves
+  // but, if we already have irreducible curves degree < d,
+  // we can use these to figure ou the reducible curves of degree d
+  // by for each class of a curve of degree computing the inner product with curves of smaller degree
+  // in our setting, as we have all the candidates, we can just throw away the class when it
+  // intersects nontrivially with something of smaller degree
 
   // Now starting the construction of rational curves, the sequence N from the paper
   M:=all_curves;
